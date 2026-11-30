@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.3](https://github.com/kuatsu/react-native-boost/compare/v2.1.2...v2.1.3) (2026-11-30)
+
+### 🐛 Bug Fixes
+
+* disable Metro shared transform results with cross-file resolution ([c64a2ef](https://github.com/kuatsu/react-native-boost/commit/c64a2ef4e73df17e11be865f515e5a4953140b00))
+
 ## [2.1.2](https://github.com/kuatsu/react-native-boost/compare/v2.1.1...v2.1.2) (2026-11-24)
 
 ### 🐛 Bug Fixes
