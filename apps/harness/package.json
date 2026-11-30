@@ -18,7 +18,7 @@
     "react-native": "0.88.1",
     "react-native-boost": "workspace:*",
     "react-native-nitro-modules": "0.37.2",
-    "react-native-unistyles": "3.8.2",
+    "react-native-unistyles": "3.9.0",
     "uniwind": "1.14.0"
   },
   "devDependencies": {
