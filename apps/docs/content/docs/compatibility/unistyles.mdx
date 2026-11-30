@@ -37,8 +37,6 @@ module.exports = withBoostConfig(withUnistylesConfig(getDefaultConfig(__dirname)
 });
 ```
 
-Wrapper order matters. `withUnistylesConfig` replaces `react-native` with Unistyles' own components in every file, including Boost's runtime. Boost must wrap that resolver to keep its native hosts for elements without a Unistyles style. Boost stops the build with an error when the order is wrong.
-
 The Unistyles Babel plugin needs no extra setup.
 
 ## How it works
