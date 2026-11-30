@@ -21,13 +21,31 @@ Set `integrations.unistyles` to `off` when Unistyles is installed in your projec
   React Native Boost can auto-detect Unistyles and enable this mode automatically if you haven't explicitly disabled it. However, this auto-detection is fragile and Boost will therefore log a warning to the console. Explicitly set the config flag as shown above to silence the warning.
 </Callout>
 
+### Unistyles Metro integration
+
+Unistyles 3.9 deprecates its Babel plugin in favor of `withUnistylesConfig`. Boost supports both setups. If you use `withUnistylesConfig` (Unistyles 3.8.0 or newer), apply `withBoostConfig` **after** it:
+
+```js
+// metro.config.js
+
+const { getDefaultConfig } = require('expo/metro-config');
+const { withUnistylesConfig } = require('react-native-unistyles/metro');
+const { withBoostConfig } = require('react-native-boost/metro');
+
+module.exports = withBoostConfig(withUnistylesConfig(getDefaultConfig(__dirname)), {
+  integrations: { unistyles: 'on' },
+});
+```
+
+The Unistyles Babel plugin needs no extra setup.
+
 ## How it works
 
 Unistyles updates styles natively, outside of React.
 
 In Unistyles mode, Boost looks at each `Text`/`View`'s `style` and routes accordingly:
 
-- **A Unistyles style** (from `StyleSheet.create` imported from `react-native-unistyles`) → rewritten to Unistyles' own lean host, keeping Unistyles' reactivity, while still providing Boost's performance benefits.
+- **A Unistyles style** (from `StyleSheet.create` imported from `react-native-unistyles`, or from the result of its `useVariants(...)`) → rewritten to Unistyles' own lean host, keeping Unistyles' reactivity, while still providing Boost's performance benefits.
 - **A plain React Native style** (an object literal, or a `StyleSheet.create` from `react-native`) →
   optimized to Boost's standard native host, exactly as in a non-Unistyles app.
 - **A style Boost can't resolve** (e.g. `style={props.style}`, a function call, a conditional) → left

@@ -969,9 +969,11 @@ function classifyStyleExpression(path: NodePath<t.JSXOpeningElement>, expr: t.Ex
 
 /**
  * Classifies the binding behind the `styles` in `styles.foo`: it must be a same-file, non-reassigned
- * `const styles = <StyleSheet>.create(...)` whose `StyleSheet` import source identifies the engine.
+ * `const styles = <StyleSheet>.create(...)` whose `StyleSheet` import source identifies the engine, or the
+ * `useVariants(...)` result of such a Unistyles stylesheet.
  */
-function classifyStyleContainerBinding(binding: ScopeBinding | undefined): StyleOrigin {
+function classifyStyleContainerBinding(binding: ScopeBinding | undefined, depth = 0): StyleOrigin {
+  if (depth > MAX_STYLE_RESOLUTION_DEPTH) return 'unknown';
   if (!binding || !binding.constant) return 'unknown';
   if (binding.kind === 'module') return 'unknown'; // imported stylesheet → cross-file, out of scope
   if (!binding.path.isVariableDeclarator()) return 'unknown';
@@ -979,7 +981,20 @@ function classifyStyleContainerBinding(binding: ScopeBinding | undefined): Style
   const init = binding.path.node.init;
   if (!init || !t.isCallExpression(init)) return 'unknown';
 
-  return classifyStyleSheetCreateCallee(binding.path.scope, init.callee);
+  // `const variantStyles = styles.useVariants(...)`: a Unistyles stylesheet returns its styles with the
+  // selected variants, so the result has the origin of `styles`.
+  const { callee } = init;
+  if (
+    t.isMemberExpression(callee) &&
+    !callee.computed &&
+    t.isIdentifier(callee.property, { name: 'useVariants' }) &&
+    t.isIdentifier(callee.object)
+  ) {
+    const origin = classifyStyleContainerBinding(binding.path.scope.getBinding(callee.object.name), depth + 1);
+    return origin === 'unistyles' ? 'unistyles' : 'unknown';
+  }
+
+  return classifyStyleSheetCreateCallee(binding.path.scope, callee);
 }
 
 /**
