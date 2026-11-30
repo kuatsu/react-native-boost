@@ -1,6 +1,6 @@
 module.exports = function (api) {
   const mode = api.cache.using(() => process.env.HARNESS_MODE ?? 'default');
-  if (mode !== 'unistyles') return { presets: ['babel-preset-expo'] };
+  if (mode !== 'unistyles-babel') return { presets: ['babel-preset-expo'] };
   return {
     presets: ['babel-preset-expo'],
     overrides: [
