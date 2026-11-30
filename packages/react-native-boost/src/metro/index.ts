@@ -88,8 +88,8 @@ export function withBoostConfig<T extends MetroConfig>(config: T, rawOptions: Pl
   const unistylesEnabled = unistylesMode === 'on' || (unistylesMode === 'auto' && isUnistylesInstalled(projectRoot));
   const resolver = uniwindEnabled
     ? createUniwindResolver(config, projectRoot, targetResolution.target)
-    : unistylesEnabled && targetResolution.target
-      ? createUnistylesResolver(config, targetResolution.target)
+    : unistylesEnabled
+      ? createUnistylesResolver(config)
       : config.resolver;
 
   const requestedCrossFileResolution = options.crossFileAncestorResolution !== false;
@@ -330,27 +330,29 @@ type ResolveRequest = NonNullable<import('metro-config').ConfigT['resolver']['re
 
 /**
  * Keeps the real React Native for Boost's runtime when `withUnistylesConfig` is active. That resolver swaps
- * `react-native` for Unistyles' components in every importer, which would replace Boost's raw hosts.
+ * `react-native` for a Unistyles module in every importer, which would replace Boost's raw hosts.
  */
-function createUnistylesResolver(config: MetroConfig, target: ResolvedReactNativeTarget) {
+function createUnistylesResolver(config: MetroConfig) {
   const appliedAfterUnistyles = Boolean(process.env.UNISTYLES_METRO);
   const runtimeRoot = path.resolve(moduleDirectory, '../runtime') + path.sep;
-  const reactNativeIndex = path.join(path.dirname(target.packageJson), 'index.js');
   const delegate = config.resolver?.resolveRequest as ResolveRequest | undefined;
   const resolveRequest: ResolveRequest = (context, name, platform) => {
+    const resolve = delegate ?? context.resolveRequest;
+    const resolution = resolve(context, name, platform);
     if (
-      name === 'react-native' &&
-      platform !== 'web' &&
-      process.env.UNISTYLES_METRO &&
-      context.originModulePath.startsWith(runtimeRoot)
+      name !== 'react-native' ||
+      platform === 'web' ||
+      !process.env.UNISTYLES_METRO ||
+      !context.originModulePath.startsWith(runtimeRoot) ||
+      resolution.type !== 'sourceFile'
     ) {
-      if (!appliedAfterUnistyles) {
-        throw new Error('[react-native-boost] Apply withBoostConfig after withUnistylesConfig.');
-      }
-      // Unistyles does not swap imports that come from React Native itself.
-      context = { ...context, originModulePath: reactNativeIndex };
+      return resolution;
     }
-    return (delegate ?? context.resolveRequest)(context, name, platform);
+    if (!appliedAfterUnistyles) {
+      throw new Error('[react-native-boost] Apply withBoostConfig after withUnistylesConfig.');
+    }
+    // The Unistyles module imports the real React Native, so resolve the import as that module does.
+    return resolve({ ...context, originModulePath: resolution.filePath }, name, platform);
   };
   return { ...config.resolver, resolveRequest };
 }

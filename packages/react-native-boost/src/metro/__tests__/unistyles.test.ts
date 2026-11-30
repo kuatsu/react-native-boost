@@ -41,10 +41,10 @@ function config(): Config {
   };
 }
 
-function createContext(originModulePath: string) {
+function createContext(originModulePath: string, reactNative = reactNativeIndex) {
   const resolveRequest = vi.fn((_context: { originModulePath: string }, name: string) => ({
     type: 'sourceFile',
-    filePath: name === 'react-native' ? reactNativeIndex : name,
+    filePath: name === 'react-native' ? reactNative : name,
   }));
   return { originModulePath, resolveRequest };
 }
@@ -55,6 +55,15 @@ it('keeps React Native for the Boost runtime under the Unistyles Metro integrati
   expect(resolveRequest(createContext(runtime), 'react-native', 'ios').filePath).toBe(reactNativeIndex);
   expect(resolveRequest(createContext(application), 'react-native', 'ios').filePath).toBe(unistylesComponents);
   expect(resolveRequest(createContext(runtime), 'react-native', 'web').filePath).toBe(unistylesComponents);
+});
+
+it('keeps a React Native outside node_modules for the Boost runtime', () => {
+  const linkedReactNative = path.join(packageRoot, 'linked/react-native/index.js');
+  const { resolveRequest } = withBoostConfig(withUnistylesConfig(config()), options).resolver;
+
+  expect(resolveRequest(createContext(runtime, linkedReactNative), 'react-native', 'ios').filePath).toBe(
+    linkedReactNative
+  );
 });
 
 it('requires the correct Metro wrapper order', () => {
