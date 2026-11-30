@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.2.0](https://github.com/kuatsu/react-native-boost/compare/v2.1.3...v2.2.0) (2026-11-30)
+
+### ✨ Features
+
+* support the Unistyles Metro integration ([#156](https://github.com/kuatsu/react-native-boost/issues/156)) ([879bc2e](https://github.com/kuatsu/react-native-boost/commit/879bc2e12931db5c9b8124fdce57f28f0164d42b))
+
 ## [2.1.3](https://github.com/kuatsu/react-native-boost/compare/v2.1.2...v2.1.3) (2026-11-30)
 
 ### 🐛 Bug Fixes
