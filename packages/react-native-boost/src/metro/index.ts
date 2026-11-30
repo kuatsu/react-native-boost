@@ -152,6 +152,8 @@ export function withBoostConfig<T extends MetroConfig>(config: T, rawOptions: Pl
     transformer: {
       ...config.transformer,
       babelTransformerPath,
+      // Shared results would return the old output when a stale consumer is transformed again.
+      ...(crossFileResolution ? { unstable_shareTransformResults: false } : {}),
     },
   };
 }
