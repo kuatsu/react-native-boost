@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { PluginOptions } from '../plugin/types';
 import { validatePluginOptions } from '../plugin/utils/options';
 import { resolveReactNativeTarget, type ResolvedReactNativeTarget } from '../plugin/utils/react-native-target';
+import { isUnistylesInstalled } from '../plugin/utils/unistyles';
 import { installMetroGraphPatch } from './graph';
 import type { MetroTransformerManifest, MetroWorkerManifest } from './types';
 
@@ -83,9 +84,13 @@ export function withBoostConfig<T extends MetroConfig>(config: T, rawOptions: Pl
       ignores: [...(options.ignores ?? []), `${uniwindRoot}/**`, `${path.resolve(moduleDirectory, '../runtime')}/**`],
     };
   }
+  const unistylesMode = options.integrations?.unistyles ?? 'auto';
+  const unistylesEnabled = unistylesMode === 'on' || (unistylesMode === 'auto' && isUnistylesInstalled(projectRoot));
   const resolver = uniwindEnabled
     ? createUniwindResolver(config, projectRoot, targetResolution.target)
-    : config.resolver;
+    : unistylesEnabled && targetResolution.target
+      ? createUnistylesResolver(config, targetResolution.target)
+      : config.resolver;
 
   const requestedCrossFileResolution = options.crossFileAncestorResolution !== false;
   const metro = requestedCrossFileResolution
@@ -321,6 +326,35 @@ function hash(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
+type ResolveRequest = NonNullable<import('metro-config').ConfigT['resolver']['resolveRequest']>;
+
+/**
+ * Keeps the real React Native for Boost's runtime when `withUnistylesConfig` is active. That resolver swaps
+ * `react-native` for Unistyles' components in every importer, which would replace Boost's raw hosts.
+ */
+function createUnistylesResolver(config: MetroConfig, target: ResolvedReactNativeTarget) {
+  const appliedAfterUnistyles = Boolean(process.env.UNISTYLES_METRO);
+  const runtimeRoot = path.resolve(moduleDirectory, '../runtime') + path.sep;
+  const reactNativeIndex = path.join(path.dirname(target.packageJson), 'index.js');
+  const delegate = config.resolver?.resolveRequest as ResolveRequest | undefined;
+  const resolveRequest: ResolveRequest = (context, name, platform) => {
+    if (
+      name === 'react-native' &&
+      platform !== 'web' &&
+      process.env.UNISTYLES_METRO &&
+      context.originModulePath.startsWith(runtimeRoot)
+    ) {
+      if (!appliedAfterUnistyles) {
+        throw new Error('[react-native-boost] Apply withBoostConfig after withUnistylesConfig.');
+      }
+      // Unistyles does not swap imports that come from React Native itself.
+      context = { ...context, originModulePath: reactNativeIndex };
+    }
+    return (delegate ?? context.resolveRequest)(context, name, platform);
+  };
+  return { ...config.resolver, resolveRequest };
+}
+
 function createUniwindResolver(config: MetroConfig, projectRoot: string, target?: ResolvedReactNativeTarget) {
   const packageJson = resolveModule('uniwind/package.json', projectRoot, 'Uniwind');
   const manifest = JSON.parse(fs.readFileSync(packageJson, 'utf8')) as {
@@ -348,14 +382,8 @@ function createUniwindResolver(config: MetroConfig, projectRoot: string, target?
   for (const filename of Object.values(hooks)) {
     if (!fs.existsSync(filename)) throw new Error(`[react-native-boost] Missing Uniwind runtime hook: ${filename}`);
   }
-  const delegate = config.resolver?.resolveRequest as
-    | NonNullable<import('metro-config').ConfigT['resolver']['resolveRequest']>
-    | undefined;
-  const resolveRequest: NonNullable<import('metro-config').ConfigT['resolver']['resolveRequest']> = (
-    context,
-    name,
-    platform
-  ) => {
+  const delegate = config.resolver?.resolveRequest as ResolveRequest | undefined;
+  const resolveRequest: ResolveRequest = (context, name, platform) => {
     if (platform !== 'web' && context.originModulePath.startsWith(runtimeRoot)) {
       if (name === 'react-native') return context.resolveRequest(context, reactNativeIndex, platform);
       if (hooks[name]) return context.resolveRequest(context, hooks[name], platform);
