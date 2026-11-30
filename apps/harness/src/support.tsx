@@ -8,7 +8,7 @@ export type Tree = ReactElement<{ children: ReactElement }>;
 export const pixel =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
-const wrappers: unknown[] = [ActivityIndicator, Image, Text, View];
+export const wrappers: unknown[] = [ActivityIndicator, Image, Text, View];
 
 export async function expectOptimizedMount(tree: Tree) {
   // A wrapper here means Boost did not optimize the element, so the test would check nothing.

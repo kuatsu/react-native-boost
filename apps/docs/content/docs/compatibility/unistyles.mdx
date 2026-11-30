@@ -47,7 +47,7 @@ Unistyles updates styles natively, outside of React.
 
 In Unistyles mode, Boost looks at each `Text`/`View`'s `style` and routes accordingly:
 
-- **A Unistyles style** (from `StyleSheet.create` imported from `react-native-unistyles`) → rewritten to Unistyles' own lean host, keeping Unistyles' reactivity, while still providing Boost's performance benefits.
+- **A Unistyles style** (from `StyleSheet.create` imported from `react-native-unistyles`, or from the result of its `useVariants(...)`) → rewritten to Unistyles' own lean host, keeping Unistyles' reactivity, while still providing Boost's performance benefits.
 - **A plain React Native style** (an object literal, or a `StyleSheet.create` from `react-native`) →
   optimized to Boost's standard native host, exactly as in a non-Unistyles app.
 - **A style Boost can't resolve** (e.g. `style={props.style}`, a function call, a conditional) → left
