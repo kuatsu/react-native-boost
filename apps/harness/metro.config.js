@@ -29,8 +29,12 @@ if (mode === 'uniwind') {
   });
 }
 
+if (mode === 'unistyles-metro') {
+  config = require('react-native-unistyles/metro').withUnistylesConfig(config);
+}
+
 module.exports = withBoostConfig(config, {
   // Boost enables Unistyles mode by itself when the package is installed.
-  integrations: { unistyles: mode === 'unistyles' ? 'on' : 'off' },
+  integrations: { unistyles: mode.startsWith('unistyles') ? 'on' : 'off' },
   target: { reactNative: { packageJson: require.resolve('react-native/package.json') } },
 });

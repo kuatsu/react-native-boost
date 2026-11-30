@@ -29,7 +29,7 @@ Running a single test: Vitest runs from `packages/react-native-boost`. Use `pnpm
 
 Example app (`apps/example`, Expo): `pnpm run example start` / `pnpm run example ios` / `pnpm run example android`.
 
-Device tests (`apps/harness`, Expo): `pnpm run harness ios` / `pnpm run harness android` builds and installs the app, then `pnpm run harness test:ios` / `pnpm run harness test:android` runs the tests. Set `HARNESS_MODE=unistyles` or `HARNESS_MODE=uniwind` to test those integrations.
+Device tests (`apps/harness`, Expo): `pnpm run harness ios` / `pnpm run harness android` builds and installs the app, then `pnpm run harness test:ios` / `pnpm run harness test:android` runs the tests. Set `HARNESS_MODE=unistyles` (Unistyles Babel plugin), `HARNESS_MODE=unistyles-metro` (Unistyles Metro integration) or `HARNESS_MODE=uniwind` to test those integrations.
 
 Commit messages follow Conventional Commits.
 

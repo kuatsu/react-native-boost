@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [default, unistyles, uniwind]
+        mode: [default, unistyles, unistyles-metro, uniwind]
     env:
       HARNESS_MODE: ${{ matrix.mode }}
     steps:
@@ -154,7 +154,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [default, unistyles, uniwind]
+        mode: [default, unistyles, unistyles-metro, uniwind]
     env:
       HARNESS_MODE: ${{ matrix.mode }}
     steps:
