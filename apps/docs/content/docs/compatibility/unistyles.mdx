@@ -21,6 +21,26 @@ Set `integrations.unistyles` to `off` when Unistyles is installed in your projec
   React Native Boost can auto-detect Unistyles and enable this mode automatically if you haven't explicitly disabled it. However, this auto-detection is fragile and Boost will therefore log a warning to the console. Explicitly set the config flag as shown above to silence the warning.
 </Callout>
 
+### Unistyles Metro integration
+
+Unistyles 3.9 deprecates its Babel plugin in favor of `withUnistylesConfig`. Boost supports both setups. If you use `withUnistylesConfig` (Unistyles 3.8.0 or newer), apply `withBoostConfig` **after** it:
+
+```js
+// metro.config.js
+
+const { getDefaultConfig } = require('expo/metro-config');
+const { withUnistylesConfig } = require('react-native-unistyles/metro');
+const { withBoostConfig } = require('react-native-boost/metro');
+
+module.exports = withBoostConfig(withUnistylesConfig(getDefaultConfig(__dirname)), {
+  integrations: { unistyles: 'on' },
+});
+```
+
+Wrapper order matters. `withUnistylesConfig` replaces `react-native` with Unistyles' own components in every file, including Boost's runtime. Boost must wrap that resolver to keep its native hosts for elements without a Unistyles style. Boost stops the build with an error when the order is wrong.
+
+The Unistyles Babel plugin needs no extra setup.
+
 ## How it works
 
 Unistyles updates styles natively, outside of React.
