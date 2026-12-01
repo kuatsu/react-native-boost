@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.3.0](https://github.com/kuatsu/react-native-boost/compare/v2.2.0...v2.3.0) (2026-12-01)
+
+### ✨ Features
+
+* **native-text:** optimize Text with dynamic and element children ([dc30ab4](https://github.com/kuatsu/react-native-boost/commit/dc30ab4f5488900529cd4d9cb72e0d604dadc8d4))
+
+### 🐛 Bug Fixes
+
+* **platform-folding:** dont fallback to `native` on web ([a3897c9](https://github.com/kuatsu/react-native-boost/commit/a3897c918751a0ee0a224178ca070f732658a2a5)), closes [#160](https://github.com/kuatsu/react-native-boost/issues/160)
+
 ## [2.2.0](https://github.com/kuatsu/react-native-boost/compare/v2.1.3...v2.2.0) (2026-11-30)
 
 ### ✨ Features
