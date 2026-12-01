@@ -180,3 +180,4 @@ jobs:
           runner: android
           projectRoot: apps/harness
           packageManager: pnpm
+          cacheSavePolicy: never
