@@ -167,7 +167,8 @@ function buildSelectReplacement(path: NodePath<t.CallExpression>, platform: Targ
     if (name !== undefined) properties.set(name, property);
   }
 
-  const selected = properties.get(platform) ?? properties.get('native') ?? properties.get('default');
+  const nativeFallback = platform === 'web' ? undefined : properties.get('native');
+  const selected = properties.get(platform) ?? nativeFallback ?? properties.get('default');
   const hasUnsafeDiscardedValue = argument.properties.some(
     (property) => property !== selected && t.isObjectProperty(property) && !isStaticLiteralTree(property.value)
   );

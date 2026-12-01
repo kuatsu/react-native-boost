@@ -22,7 +22,7 @@ const cacheKey = 'ios-cache';
 const screen = <IOSScreen />;
 ```
 
-`Platform.select` follows React Native's fallback order: the target platform, `native`, then `default`. The optimizer requires a plain object literal. It skips computed keys, spreads, getters, and additional arguments. Branch folding requires a strict (`===` or `!==`) comparison between `Platform.OS` and a string literal.
+On iOS and Android, `Platform.select` checks the target platform key, then `native`, then `default`. On web, it checks `web`, then `default`. The optimizer requires a plain object literal. It skips computed keys, spreads, getters, and additional arguments. Branch folding requires a strict (`===` or `!==`) comparison between `Platform.OS` and a string literal.
 
 ## Configuration
 

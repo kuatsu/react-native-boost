@@ -27,6 +27,14 @@ pluginTester({
   formatResult: formatTestResult,
 });
 
+pluginTester({
+  plugin: generateTestPlugin(platformFoldingOptimizer, {}, 'web'),
+  title: 'platform folding web',
+  fixtures: path.resolve(import.meta.dirname, 'fixtures-web'),
+  babelOptions,
+  formatResult: formatTestResult,
+});
+
 function transformPlatform(source: string): string {
   return transformSync(source, {
     configFile: false,
