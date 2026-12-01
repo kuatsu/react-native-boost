@@ -93,9 +93,7 @@ describe('animated wrapper removal integration', () => {
       }
     `);
 
-    expect(output).not.toContain('NativeText');
-    expect(output).not.toContain('NativeVirtualText');
-    expect(output).toContain('<_AnimatedWrapperRemovalText collapsable={false} style={undefined}>');
+    expect(output).toContain('_provideTextAncestor(<_NativeText collapsable={false}');
     expect(output).toContain('<Text>nested</Text>');
   });
 

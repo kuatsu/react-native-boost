@@ -1,10 +1,15 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import TextAncestorContext from 'react-native/Libraries/Text/TextAncestorContext';
 
-/** One native host render: which host kind, and the exact prop bag it received (children stripped). */
+/**
+ * One native host render: which host kind, the exact prop bag it received (children stripped), and
+ * whether a Text ancestor context wraps the host.
+ */
 export interface Capture {
   which: string;
   props: Record<string, unknown>;
+  insideText: boolean;
 }
 
 /**
@@ -13,6 +18,9 @@ export interface Capture {
  * instead of overwriting a single slot. {@link renderAndCaptureAll} resets it before every render.
  */
 export const captures: Capture[] = [];
+
+/** The host kind of every capturer mount, in mount order. Only a client renderer runs the effect. */
+export const mounts: string[] = [];
 
 /**
  * Builds a prop-recording function component standing in for a native host. It appends the exact prop
@@ -24,7 +32,10 @@ export const captures: Capture[] = [];
 const makeCapturer =
   (which: string): React.FC<Record<string, unknown>> =>
   (props) => {
-    captures.push({ which, props });
+    captures.push({ which, props, insideText: React.use(TextAncestorContext) });
+    React.useEffect(() => {
+      mounts.push(which);
+    }, []);
     return (props.children as React.ReactNode) ?? null;
   };
 
@@ -39,9 +50,9 @@ export const TextInlineImageCapturer = makeCapturer('TextInlineImage');
 export function renderAndCaptureAll(element: React.ReactElement): Capture[] {
   captures.length = 0;
   renderToStaticMarkup(element);
-  return captures.map(({ which, props }) => {
+  return captures.map(({ props, ...capture }) => {
     const { children: _children, ...rest } = props;
-    return { which, props: rest };
+    return { ...capture, props: rest };
   });
 }
 

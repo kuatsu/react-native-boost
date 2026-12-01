@@ -22,6 +22,7 @@ pluginTester({
 
 // The expo-router cases also pin that the `asChild` bail is independent of the ancestor assumption.
 const unknownAncestorAssumptionFixtures = [
+  'guard-in-jsx-attribute',
   'text-under-unknown-ancestor',
   'text-with-runtime-parent',
   'expo-router-link-as-child',
@@ -67,6 +68,16 @@ pluginTester({
   formatResult: formatTestResult,
 });
 
+pluginTester({
+  plugin: generateTestPlugin(nativeTextOptimizer),
+  title: 'text typescript',
+  fixtures: path.resolve(import.meta.dirname, 'fixtures-typescript'),
+  babelOptions: {
+    plugins: ['@babel/plugin-syntax-jsx', ['@babel/plugin-syntax-typescript', { isTSX: true }]],
+  },
+  formatResult: formatTestResult,
+});
+
 const transformText = async (reactNativeMinor: number, platform?: 'ios'): Promise<string> =>
   formatTestResult(
     transformSync(
@@ -101,6 +112,17 @@ const transformSelectionColor = async (
       ],
     })!.code!
   );
+
+it('adds no Text ancestor helper on web, where the host is the Text of react-native-web', () => {
+  const output = transformSync(`import { Text } from 'react-native'; <Text>{label} <Icon /></Text>;`, {
+    configFile: false,
+    babelrc: false,
+    plugins: ['@babel/plugin-syntax-jsx', generateTestPlugin(nativeTextOptimizer, {}, 'web')],
+  })!.code!;
+
+  expect(output).toContain('NativeText');
+  expect(output).not.toContain('TextAncestor');
+});
 
 describe('selectionColor', () => {
   it.each([

@@ -54,17 +54,18 @@ function transformBoostCase(
   return out!.code!;
 }
 
-/**
- * Whether Boost optimized anything in the snippet — it injects the runtime import iff it rewrote an
- * element. A compile-only check (no render), so nested snippets that produce multiple hosts can assert
- * deferral without tripping {@link renderAndCaptureSingle}.
- */
-export function boostOptimizes(os: PlatformOS, jsxBody: string): boolean {
-  return transformBoostCase(os, jsxBody).includes(RUNTIME_MODULE_NAME);
-}
-
 export function boostUsesRuntimeSelectionColor(os: PlatformOS, jsxBody: string, preamble = ''): boolean {
   return transformBoostCase(os, jsxBody, preamble).includes('processSelectionColor');
+}
+
+/** Compile a JSX body with Boost. Gives the generated code and its component, for tests that render more than once. */
+export async function compileBoostCase(
+  os: PlatformOS,
+  jsxBody: string
+): Promise<{ code: string; Case: React.ComponentType }> {
+  const code = transformBoostCase(os, jsxBody);
+  const generated = await writeAndImportFresh('boost', code);
+  return { code, Case: generated.default };
 }
 
 /**
@@ -90,10 +91,10 @@ export async function captureBoostHosts(
   preamble = '',
   runtimeParentIsSafe = true,
   compile = false
-): Promise<BoostBailed | { optimized: true; hosts: Capture[] }> {
+): Promise<BoostBailed | { optimized: true; code: string; hosts: Capture[] }> {
   const code = transformBoostCase(os, jsxBody, preamble, runtimeParentIsSafe, compile);
   if (!code.includes(RUNTIME_MODULE_NAME)) return { optimized: false };
 
   const mod = await writeAndImportFresh('boost', code);
-  return { optimized: true, hosts: renderAndCaptureAll(React.createElement(mod.default)) };
+  return { optimized: true, code, hosts: renderAndCaptureAll(React.createElement(mod.default)) };
 }

@@ -665,6 +665,7 @@ export function processImageAccessibilityProps(props: Record<string, any>): Reco
 
 export * from './types';
 export * from './utils/constants';
+export * from './utils/text-ancestor';
 export * from './components/native-text';
 export * from './components/native-view';
 export { NativeViewWithContext } from './components/native-view-with-context';

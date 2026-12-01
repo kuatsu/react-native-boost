@@ -30,9 +30,10 @@ export interface GenSpread {
 }
 
 /** A `<Text>` child. `text`/`element` render raw between the tags; `expr` in braces; `dynamic` is a
- *  hoisted const-ref primitive. `element` (a nested `<Text>`) is non-primitive → forces a bail. */
+ *  hoisted const-ref primitive. `element` (a nested `<Text>`) needs the Text ancestor context.
+ *  `unknown` is a hoisted object property, which Boost can classify only at runtime. */
 export interface ChildSpec {
-  kind: 'text' | 'expr' | 'dynamic' | 'element';
+  kind: 'text' | 'expr' | 'dynamic' | 'element' | 'unknown';
   code: string;
 }
 
@@ -103,11 +104,17 @@ const childArb: fc.Arbitrary<ChildSpec> = fc.oneof(
       { kind: 'expr', code: "true ? 'a' : 'b'" }
     ),
   },
-  // Const-ref primitive child — exercises isPrimitiveExpression's binding resolution (still optimizes).
+  // Const-ref primitive child — exercises classifyTextChild's binding resolution (still optimizes).
   { weight: 1, arbitrary: fc.constant<ChildSpec>({ kind: 'dynamic', code: "'hi'" }) },
-  // Nested <Text> — non-primitive child AND a Text ancestor for the inner, so BOTH bail → clean skip
-  // (no inner host optimizes, so it never trips the single-host wrapper render).
-  { weight: 1, arbitrary: fc.constant<ChildSpec>({ kind: 'element', code: '<Text>inner</Text>' }) }
+  // Nested <Text> — the outer provides the Text ancestor context; the inner has a Text ancestor and bails.
+  { weight: 1, arbitrary: fc.constant<ChildSpec>({ kind: 'element', code: '<Text>inner</Text>' }) },
+  // Opaque child — exercises the runtime guard. An element here would be a root Text for the optimizer.
+  {
+    weight: 2,
+    arbitrary: fc
+      .constantFrom("'hi'", '7', 'null', "['a', 'b']", "['a', 'b', 'c', 'd']")
+      .map((code): ChildSpec => ({ kind: 'unknown', code })),
+  }
 );
 
 const blacklistedArb: fc.Arbitrary<GenAttr | null> = fc.oneof(
@@ -221,6 +228,10 @@ export function render(spec: ElementSpec): RenderedCase {
     const ref = `_c${childCounter++}`;
     declarations.push(`const ${ref} = ${child.code};`);
     childStr = `{${ref}}`;
+  } else if (child.kind === 'unknown') {
+    const ref = `_c${childCounter++}`;
+    declarations.push(`const ${ref} = { value: ${child.code} };`);
+    childStr = `{${ref}.value}`;
   } else {
     childStr = `{${child.code}}`;
   }

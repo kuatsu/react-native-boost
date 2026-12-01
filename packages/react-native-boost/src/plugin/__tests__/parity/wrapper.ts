@@ -10,7 +10,7 @@ import { setPlatformOS, type PlatformOS } from './mocks/Platform';
  * `@babel/preset-react`, written to `__generated__/`, and dynamically imported so its `react-native`
  * deep imports and `react/jsx-runtime` import resolve through the parity vite pipeline.
  */
-async function compileWrapperCase(os: PlatformOS, jsxBody: string, preamble = ''): Promise<React.ComponentType> {
+export async function compileWrapperCase(os: PlatformOS, jsxBody: string, preamble = ''): Promise<React.ComponentType> {
   setPlatformOS(os); // Text.js reads Platform.select at render time
   const usesImage = jsxBody.includes('<Image');
   const imageImport = usesImage

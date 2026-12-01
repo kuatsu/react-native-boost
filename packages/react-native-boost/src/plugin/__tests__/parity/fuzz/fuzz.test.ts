@@ -40,6 +40,7 @@ const DISCOVER_SAMPLES = Number(process.env.FUZZ_DISCOVER_SAMPLES ?? 3000);
 function normalizeHost(host: Capture) {
   return {
     which: host.which,
+    insideText: host.insideText,
     props: host.which === 'NativeImage' ? normalizeImage(host.props, reactNativeVersion.minor) : normalize(host.props),
   };
 }

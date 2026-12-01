@@ -78,6 +78,10 @@ export const processImageArraySourceDimensions = <T>(dimensions: T): T => dimens
 export * from './types';
 export * from './utils/constants';
 
+// react-native-web's `Text` provides its own Text ancestor context.
+export const provideTextAncestor = <T>(element: T): T => element;
+export const guardTextAncestor = provideTextAncestor;
+
 // On Web, the native components are not available, so we use the standard components that'll be replaced by their DOM
 // equivalents by react-native-web.
 /* eslint-disable @typescript-eslint/no-require-imports,unicorn/prefer-module */

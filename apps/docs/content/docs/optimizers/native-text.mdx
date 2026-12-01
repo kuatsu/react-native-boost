@@ -20,7 +20,6 @@ Boost adds the same defaults and converts the same accessibility and style props
 The optimizer can usually replace a `Text` when:
 
 - It is imported from `react-native`.
-- Its children are known to be text or numbers.
 - It is not inside another `Text`.
 - It has no press or responder behavior that needs the wrapper.
 - Boost can determine its text context.
@@ -29,12 +28,27 @@ Direct accessibility props, `id`, `numberOfLines`, `selectionColor`, and support
 
 Boost preserves authored style entries and React Native's override order so public style preprocessors receive the same inputs. Dynamic styles are inspected on each call, without an identity cache.
 
+## Children
+
+A `Text` gives its children a text context. A nested `Text` and other components read this context to select their native host. Boost keeps this behavior for every kind of child:
+
+- **Text and numbers:** These children need no context. Boost optimizes down to the native host.
+- **React elements:** Boost adds the necessary context at build time before optimizing down to the native host.
+- **Other values:** For children such as `{label}` or `{t('title')}`, Boost adds the same runtime check that React Native's `Text` does. The check adds the context only when a child is a React element, and then optimizes down to the native host.
+
+```tsx
+// Before
+<Text>{t('title')}</Text>
+
+// After, simplified
+guardTextAncestor(<NativeText allowFontScaling={true} ellipsizeMode="tail">{t('title')}</NativeText>)
+```
+
 ## When it skips
 
 Boost keeps the `Text` wrapper when it finds:
 
 - Press or responder props such as `onPress`, `onLongPress`, or `onResponderGrant`.
-- Children that might be React elements instead of text.
 - A parent `Text`, which requires React Native's inline text host.
 - An unknown parent or runtime caller that might place it inside a `Text`.
 - A spread that might contain props Boost must convert.

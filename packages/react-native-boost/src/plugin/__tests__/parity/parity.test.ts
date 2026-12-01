@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
+import { createElement, type ComponentType } from 'react';
+import { act, create } from 'react-test-renderer';
 
 // Mock the runtime's host COMPONENTS to the shared capturers, keeping the real runtime HELPERS
 // (`processTextAccessibilityProps` / `processTextStyle`) under test. This is also what stops
@@ -24,8 +26,9 @@ vi.mock('../../../runtime/components/native-activity-indicator', async () => {
   };
 });
 
-import { captureWrapper, captureWrapperHosts } from './wrapper';
-import { captureBoost, captureBoostHosts, boostOptimizes, boostUsesRuntimeSelectionColor } from './boost';
+import { captureWrapper, captureWrapperHosts, compileWrapperCase } from './wrapper';
+import { captureBoost, captureBoostHosts, compileBoostCase, boostUsesRuntimeSelectionColor } from './boost';
+import { mounts, type Capture } from './capture';
 import { reactNativeVersion } from './mocks/Platform';
 import { normalize, normalizeImage } from './normalize';
 
@@ -98,6 +101,57 @@ const TEXT_CASES = [
   '<Text {...{ id: "x" }}>hello</Text>',
   '<Text id={dynamicId} nativeID="y">hello</Text>',
 ];
+
+// Runtime values of a child that Boost cannot classify at build time.
+const UNKNOWN_CHILD_VALUES = [
+  `'label'`,
+  `''`,
+  `42`,
+  `0`,
+  `null`,
+  `undefined`,
+  `false`,
+  `['a', 'b']`,
+  `['a', 'b', 'c', 'd']`,
+  `<Text>inner</Text>`,
+  `[<Text key="a">inner</Text>, 'tail']`,
+  `<View><Text>boxed</Text></View>`,
+];
+
+// `Text` checks at most three children at runtime. With more children it always provides the context.
+const UNKNOWN_CHILD_TEXTS = [
+  ['<Text>{child.value}</Text>', 'guardTextAncestor'],
+  ['<Text>label {child.value}</Text>', 'guardTextAncestor'],
+  ['<Text>{child.value} and {child.value}</Text>', 'guardTextAncestor'],
+  ['<Text>first {child.value} second {child.value}</Text>', 'provideTextAncestor'],
+  ['<Text children={child.value} />', 'guardTextAncestor'],
+  ['<Text key="k" numberOfLines={2} style={{ color: "red" }}>{child.value}</Text>', 'guardTextAncestor'],
+] as const;
+
+// Children that Boost classifies at build time, with the helper it must emit (none for primitives).
+const BUILD_TIME_CHILD_PREAMBLE = `
+  const flag = true;
+  const data = { count: 2 };
+  const percent = (value) => \`\${value}%\`;
+  const render = () => <Text>rendered</Text>;
+`;
+const BUILD_TIME_CHILD_TEXTS: Array<[text: string, helper: string | undefined]> = [
+  ['<Text>Hello <Text>World</Text></Text>', 'provideTextAncestor'],
+  ['<Text>{flag ? <Text>yes</Text> : <Text>no</Text>}</Text>', 'provideTextAncestor'],
+  ['<Text><View><Text>boxed</Text></View></Text>', 'provideTextAncestor'],
+  ['<Text>{data.count + 1}</Text>', undefined],
+  ['<Text>{data.count > 1 && "many"}</Text>', undefined],
+  ['<Text>{!data.count}</Text>', undefined],
+  ['<Text>{String(data.count)}</Text>', undefined],
+  ['<Text>{percent(data.count)}</Text>', undefined],
+  ['<Text>{null}</Text>', undefined],
+  ['<Text>{data.count > 5 && <Text>many</Text>}</Text>', 'guardTextAncestor'],
+  ['<Text>{data.count > 1 && <Text>many</Text>}</Text>', 'guardTextAncestor'],
+  ['<Text>{render()}</Text>', 'guardTextAncestor'],
+];
+
+const describeHost = ({ which, insideText, props }: Capture) => ({ which, insideText, props: normalize(props) });
+const textAncestorHelper = (code: string) => /\b(guardTextAncestor|provideTextAncestor)\b/.exec(code)?.[1];
 
 // Text cases Boost is expected to bail on. Asserting the bail explicitly stops an unexpected bailout —
 // a silent loss of optimization — from masquerading as a passing parity test.
@@ -484,16 +538,27 @@ describe('differential parity', () => {
       expect(normalize(boost.props)).toEqual(normalize(wrapper.props));
     });
 
-    // A string-only `<Text>` nested under another `<Text>` is rendered by the wrapper as the inline
-    // host `NativeVirtualText` (the outer provides `TextAncestorContext`), NOT `NativeText`. Optimizing
-    // it (pre-fix) emits `NativeText` — a host-kind divergence. Boost must instead defer the whole
-    // snippet to the wrapper. The wrapper-side render is the oracle proving the inner host kind; the
-    // Boost-side compile check proves Boost no longer optimizes the nested inner.
-    it('nested Text defers to the wrapper (inner host is NativeVirtualText)', async () => {
-      const jsx = '<Text>Hello <Text>World</Text></Text>';
-      const hosts = await captureWrapperHosts(os, jsx);
-      expect(hosts.map((host) => host.which)).toEqual(['NativeText', 'NativeVirtualText']);
-      expect(boostOptimizes(os, jsx)).toBe(false);
+    // The inner hosts prove that the descendants of an optimized `Text` read the wrapper's Text context.
+    describe.each([false, true])('Text children (compiler: %s)', (compile) => {
+      const expectParity = async (text: string, helper: string | undefined, preamble: string) => {
+        const jsx = `<View>${text}</View>`;
+        const wrapper = await captureWrapperHosts(os, jsx, preamble);
+        const boost = await captureBoostHosts(os, jsx, preamble, false, compile);
+        if (!boost.optimized) throw new Error('expected the View to optimize');
+        expect(boost.code).toContain('_NativeText');
+        expect(textAncestorHelper(boost.code)).toBe(helper);
+        expect(boost.hosts.map((host) => describeHost(host))).toEqual(wrapper.map((host) => describeHost(host)));
+      };
+
+      describe.each(UNKNOWN_CHILD_VALUES)('unknown child %s', (value) => {
+        it.each(UNKNOWN_CHILD_TEXTS)('%s', (text, helper) =>
+          expectParity(text, helper, `const child = { value: ${value} };`)
+        );
+      });
+
+      it.each(BUILD_TIME_CHILD_TEXTS)('build-time child %s', (text, helper) =>
+        expectParity(text, helper, BUILD_TIME_CHILD_PREAMBLE)
+      );
     });
 
     it('Text returned by a renderer defers when mounted under Text', async () => {
@@ -637,4 +702,40 @@ describe('differential parity', () => {
       expect(boost.optimized).toBe(false);
     });
   });
+});
+
+// `Text` returns its host with or without a context provider around it, so the host remounts when a
+// child changes between a primitive and an object. The guard must add the provider at the same position.
+it.each(PLATFORMS)('remounts a guarded Text host exactly when the wrapper does (%s)', async (os) => {
+  const jsx = '<View><Text>{globalThis.textChild}</Text></View>';
+  const children = ['label', createElement('span'), 'again', null, ['a', 'b'], ['a', 'b', 'c', 'd'], 7];
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const warning = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+  const countTextMounts = async (Case: ComponentType) => {
+    mounts.length = 0;
+    const counts: number[] = [];
+    let renderer: ReturnType<typeof create> | undefined;
+    for (const child of children) {
+      vi.stubGlobal('textChild', child);
+      await act(() => {
+        if (renderer) renderer.update(createElement(Case));
+        else renderer = create(createElement(Case));
+      });
+      counts.push(mounts.filter((which) => which === 'NativeText').length);
+    }
+    await act(() => renderer!.unmount());
+    return counts;
+  };
+
+  try {
+    const boost = await compileBoostCase(os, jsx);
+    expect(textAncestorHelper(boost.code)).toBe('guardTextAncestor');
+    const wrapper = await countTextMounts(await compileWrapperCase(os, jsx));
+    expect(wrapper).toEqual([1, 2, 3, 3, 3, 4, 5]);
+    expect(await countTextMounts(boost.Case)).toEqual(wrapper);
+  } finally {
+    warning.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });

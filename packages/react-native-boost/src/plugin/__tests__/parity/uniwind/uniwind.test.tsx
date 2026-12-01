@@ -350,6 +350,20 @@ it.each(['NativeView', 'NativeText', 'NativeImage', 'NativeActivityIndicator'] a
   }
 );
 
+it('gives the children of an optimized Text the Text ancestor context', async () => {
+  const { code, Component } = await compile(
+    '<View><Text className="text">label <Text>inner</Text></Text><Text className="text">{globalThis.label}</Text></View>'
+  );
+  expect(code).toContain('provideTextAncestor');
+  expect(code).toContain('guardTextAncestor');
+  expect(renderAndCaptureAll(React.createElement(Component)).map((host) => [host.which, host.insideText])).toEqual([
+    ['NativeView', false],
+    ['NativeText', true],
+    ['NativeVirtualText', true],
+    ['NativeText', false],
+  ]);
+});
+
 it('routes animation hooks missing from Uniwind through the native runtime', async () => {
   const { code } = await compile(
     '<View value={useRef(new Animated.ValueXY({x: 1, y: 2})).current} color={useRef(new Animated.Color("red")).current}/>'

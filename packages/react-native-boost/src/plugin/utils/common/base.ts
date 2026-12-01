@@ -133,3 +133,32 @@ export const replaceWithNativeComponent = (
 
   return nativeIdentifier;
 };
+
+/**
+ * Passes an element through a runtime helper: `<Host />` becomes `helper(<Host />)`.
+ *
+ * The call is inserted above an element that Babel still traverses. `replaceWith` would visit the
+ * element's children under the new call node, so the path is moved below the call by hand.
+ */
+export function wrapElementInRuntimeCall(elementPath: NodePath<t.JSXElement>, file: HubFile, helperName: string): void {
+  const helper = addFileImportHint({
+    file,
+    nameHint: helperName,
+    path: elementPath,
+    importName: helperName,
+    moduleName: RUNTIME_MODULE_NAME,
+  });
+  const call = t.callExpression(helper, [elementPath.node]);
+  const { parentPath, listKey, key } = elementPath;
+  const needsContainer = parentPath.isJSXElement() || parentPath.isJSXFragment() || parentPath.isJSXAttribute();
+
+  Reflect.set(elementPath.container!, key!, needsContainer ? t.jsxExpressionContainer(call) : call);
+  let callPath = parentPath.get(listKey ? `${listKey}.${key}` : String(key)) as NodePath;
+  if (needsContainer) callPath = callPath.get('expression') as NodePath;
+
+  elementPath.parentPath = callPath;
+  elementPath.parent = call;
+  elementPath.container = call.arguments;
+  elementPath.listKey = 'arguments';
+  elementPath.key = 0;
+}

@@ -15,7 +15,8 @@ import {
   isReactNativeComponent,
   renameIdToNativeID,
   replaceWithNativeComponent,
-  isPrimitiveChild,
+  wrapElementInRuntimeCall,
+  classifyTextChild,
   hasExpoRouterLinkParentWithAsChild,
   extractStyleAttribute,
   extractSelectionColor,
@@ -25,6 +26,7 @@ import {
   ancestorBailoutChecks,
   createStyleOriginResolver,
   UNISTYLES_TEXT_HOST,
+  type NativeComponentSource,
 } from '../../utils/common';
 import { ACCESSIBILITY_PROPERTIES, RUNTIME_MODULE_NAME } from '../../utils/constants';
 import { createJSXOptimizer } from '../../utils/optimizer';
@@ -160,17 +162,17 @@ const optimizeNativeText: JSXOptimizer = (
       reason: 'is a direct child of expo-router Link with asChild',
       shouldBail: () => hasExpoRouterLinkParentWithAsChild(path),
     },
-    // The local children check runs before the ancestor checks because it is cheap and prunes the
-    // common nested-element `Text` before the unbounded ancestor walk those checks trigger.
-    {
-      reason: 'contains non-primitive children',
-      shouldBail: () => hasInvalidChildren(path, parent),
-    },
     ...ancestorBailoutChecks(path, options?.assumptions?.unknownAncestorsDoNotRenderText === true),
   ];
 
+  // On web the host is `Text` from react-native-web, which provides its own context.
+  const getAncestorHelper = () => (platform === 'web' ? undefined : getTextAncestorHelper(path, parent));
+
   if (forced) {
-    const overriddenReason = getFirstBailoutReason(overridableChecks);
+    const overriddenReason = getFirstBailoutReason([
+      ...overridableChecks,
+      { reason: 'contains non-primitive children', shouldBail: () => getAncestorHelper() !== undefined },
+    ]);
 
     if (overriddenReason) {
       logger.forced({ target: 'Text', path, reason: overriddenReason });
@@ -202,29 +204,37 @@ const optimizeNativeText: JSXOptimizer = (
     return;
   }
 
+  // `@boost-force` asserts that no child needs the context.
+  const ancestorHelper = forced ? undefined : getAncestorHelper();
   logger.optimized({
     target: 'Text',
     path,
+    note: ancestorHelper?.note,
   });
 
+  let host: NativeComponentSource | undefined;
   if (options?.integrations?.uniwind === 'on') {
-    replaceWithNativeComponent(path, parent, file, 'NativeText', { moduleName: 'react-native-boost/uniwind' });
-    return;
+    host = { moduleName: 'react-native-boost/uniwind' };
+  } else {
+    const routeToUnistyles = getStyleOrigin() === 'unistyles';
+
+    // Process props
+    fixNegativeNumberOfLines({ path, logger, file });
+    renameIdToNativeID(path);
+    addDefaultProperty(path, 'allowFontScaling', t.booleanLiteral(true));
+    addDefaultProperty(path, 'ellipsizeMode', t.stringLiteral('tail'));
+    processProps(path, file, platform, routeToUnistyles, reactNativeMinor, normalizeColor);
+
+    // A Unistyles-styled Text routes to Unistyles' lean host (a registering wrapper around `RCTText`); its
+    // `style` is passed by identity (see `processProps`) so the Unistyles native-state — and therefore the
+    // shadow-tree registration — survives. Plain text optimizes to Boost's own raw host as usual.
+    if (routeToUnistyles) host = UNISTYLES_TEXT_HOST;
   }
 
-  const routeToUnistyles = getStyleOrigin() === 'unistyles';
-
-  // Process props
-  fixNegativeNumberOfLines({ path, logger, file });
-  renameIdToNativeID(path);
-  addDefaultProperty(path, 'allowFontScaling', t.booleanLiteral(true));
-  addDefaultProperty(path, 'ellipsizeMode', t.stringLiteral('tail'));
-  processProps(path, file, platform, routeToUnistyles, reactNativeMinor, normalizeColor);
-
-  // A Unistyles-styled Text routes to Unistyles' lean host (a registering wrapper around `RCTText`); its
-  // `style` is passed by identity (see `processProps`) so the Unistyles native-state — and therefore the
-  // shadow-tree registration — survives. Plain text optimizes to Boost's own raw host as usual.
-  replaceWithNativeComponent(path, parent, file, 'NativeText', routeToUnistyles ? UNISTYLES_TEXT_HOST : undefined);
+  replaceWithNativeComponent(path, parent, file, 'NativeText', host);
+  if (ancestorHelper) {
+    wrapElementInRuntimeCall(path.parentPath as NodePath<t.JSXElement>, file, ancestorHelper.name);
+  }
 };
 
 export const nativeTextOptimizer = createJSXOptimizer('native-text', optimizeNativeText);
@@ -252,31 +262,34 @@ function mayMutateCallerState(path: NodePath<t.JSXOpeningElement>): boolean {
   );
 }
 
-/**
- * Checks if the Text component has any invalid children or blacklisted properties.
- * This function combines the checks for both attribute-based children and JSX children.
- *
- * @param path - The path to the JSXOpeningElement.
- * @param parent - The parent JSX element.
- * @returns true if the component has invalid children or blacklisted properties.
- */
-function hasInvalidChildren(path: NodePath<t.JSXOpeningElement>, parent: t.JSXElement): boolean {
-  for (const attribute of path.node.attributes) {
-    if (t.isJSXSpreadAttribute(attribute)) continue; // Spread attributes are handled in hasBlacklistedProperty
+const TEXT_ANCESTOR_HELPERS = {
+  provide: { name: 'provideTextAncestor', note: 'provides Text context to its children' },
+  guard: { name: 'guardTextAncestor', note: 'checks its children at runtime' },
+};
 
-    if (
-      t.isJSXIdentifier(attribute.name) &&
-      attribute.value &&
-      // For a "children" attribute, optimization is allowed only if it is a provable primitive
-      attribute.name.name === 'children' &&
-      !isPrimitiveChild(path, attribute.value)
-    ) {
-      return true;
+/**
+ * Selects the runtime helper that gives the children the Text ancestor context, as `Text` would. `Text`
+ * provides the context when a child is an object, and always when it has more than three children.
+ *
+ * - No helper: every child is a primitive, so no descendant can read the context.
+ * - `provide`: `Text` always provides the context for these children.
+ * - `guard`: the decision needs the runtime values.
+ */
+function getTextAncestorHelper(path: NodePath<t.JSXOpeningElement>, parent: t.JSXElement) {
+  let children: t.Node[] = t.react.buildChildren(parent);
+
+  // JSX children replace a `children` attribute.
+  if (children.length === 0) {
+    for (const attribute of path.node.attributes) {
+      if (!t.isJSXAttribute(attribute) || !t.isJSXIdentifier(attribute.name, { name: 'children' })) continue;
+      const { value } = attribute;
+      children = value ? [t.isJSXExpressionContainer(value) ? value.expression : value] : [];
     }
   }
 
-  // Return true if any child is not a provably-primitive node
-  return !parent.children.every((child) => isPrimitiveChild(path, child));
+  const kinds = children.map((child) => classifyTextChild(path.scope, child));
+  if (kinds.every((kind) => kind === 'primitive')) return;
+  return children.length > 3 || kinds.includes('element') ? TEXT_ANCESTOR_HELPERS.provide : TEXT_ANCESTOR_HELPERS.guard;
 }
 
 /**

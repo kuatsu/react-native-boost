@@ -490,81 +490,108 @@ export function tryBuildStaticTextStyle(styleExpr: t.Expression): t.Expression |
   return overrides.length > 0 ? t.arrayExpression([styleExpr, t.objectExpression(overrides)]) : styleExpr;
 }
 
+type TextChildKind = 'primitive' | 'element' | 'unknown';
+
+const PRIMITIVE_CONVERSIONS = new Set(['String', 'Number', 'Boolean']);
+
+const sameKind = (left: TextChildKind, right: TextChildKind): TextChildKind => (left === right ? left : 'unknown');
+
 /**
- * Determines whether an expression is statically provable to evaluate to a `string` or `number`
- * primitive — and therefore can never be a React element.
+ * Classifies what a `Text` child expression evaluates to: always a primitive (so never a React
+ * element), always a JSX element, or a value that is unknown at build time.
  */
-const isPrimitiveExpression = (
-  path: NodePath<t.JSXOpeningElement>,
-  expression: t.Expression,
-  // Identifier names already resolved along this chain, to break circular `const` references
-  // (`const a = b; const b = a;`) that would otherwise recurse forever.
-  resolved: Set<string> = new Set()
-): boolean => {
-  // Unambiguous primitives — these can never be a React element.
-  if (t.isStringLiteral(expression) || t.isNumericLiteral(expression)) return true;
-
-  // A template literal ALWAYS coerces its interpolations to string, regardless of their types.
-  if (t.isTemplateLiteral(expression)) return true;
-
-  // `a + b` (and numeric `-`, `*`, ...) is primitive only when BOTH operands are themselves
-  // provably primitive. `in`/`instanceof` have a non-Expression `left` (a `PrivateName`), so the
-  // `isExpression` guard rejects them.
-  if (t.isBinaryExpression(expression)) {
-    const { left, right } = expression;
-    return (
-      t.isExpression(left) &&
-      isPrimitiveExpression(path, left, resolved) &&
-      isPrimitiveExpression(path, right, resolved)
-    );
+export function classifyTextChild(
+  scope: NodePath['scope'],
+  node: t.Node,
+  seen: Set<t.Node> = new Set()
+): TextChildKind {
+  while (
+    t.isTSAsExpression(node) ||
+    t.isTSSatisfiesExpression(node) ||
+    t.isTSNonNullExpression(node) ||
+    t.isParenthesizedExpression(node)
+  ) {
+    node = node.expression;
   }
 
-  // `c ? a : b` — only the reachable results (`a`, `b`) are rendered; the test is irrelevant.
-  if (t.isConditionalExpression(expression)) {
-    return (
-      isPrimitiveExpression(path, expression.consequent, resolved) &&
-      isPrimitiveExpression(path, expression.alternate, resolved)
-    );
+  if (t.isJSXElement(node) || t.isJSXFragment(node)) return 'element';
+  if (
+    t.isStringLiteral(node) ||
+    t.isNumericLiteral(node) ||
+    t.isBigIntLiteral(node) ||
+    t.isBooleanLiteral(node) ||
+    t.isNullLiteral(node) ||
+    t.isTemplateLiteral(node)
+  ) {
+    return 'primitive';
   }
 
-  // `a && b` / `a || b` / `a ?? b` — short-circuiting makes the result one of the operands, so both
-  // must be primitive (unlike the conditional, the left operand is itself a reachable result).
-  if (t.isLogicalExpression(expression)) {
-    return (
-      isPrimitiveExpression(path, expression.left, resolved) && isPrimitiveExpression(path, expression.right, resolved)
-    );
+  // These operators coerce their operands, so the result is a primitive for every operand type.
+  if (t.isUpdateExpression(node)) return 'primitive';
+  if (t.isUnaryExpression(node)) return node.operator === 'throw' ? 'unknown' : 'primitive';
+  if (t.isBinaryExpression(node)) return node.operator === '|>' ? 'unknown' : 'primitive';
+
+  if (t.isLogicalExpression(node)) {
+    const right = classifyTextChild(scope, node.right, seen);
+    // `&&` returns its left operand only when that is falsy, and every falsy value is a primitive.
+    if (node.operator === '&&') return right === 'primitive' ? 'primitive' : 'unknown';
+    return sameKind(classifyTextChild(scope, node.left, seen), right);
   }
 
-  // Identifier resolving to a non-reassigned `const` whose initializer is itself provably primitive.
-  // `binding.constant` excludes reassigned bindings (`let x = 'a'; x = <Foo/>`).
-  if (t.isIdentifier(expression)) {
-    if (resolved.has(expression.name)) return false; // circular reference — give up
-    const binding = path.scope.getBinding(expression.name);
-    if (binding && binding.constant && binding.path.node && t.isVariableDeclarator(binding.path.node)) {
-      const init = binding.path.node.init;
-      return (
-        !!init && t.isExpression(init) && isPrimitiveExpression(path, init, new Set(resolved).add(expression.name))
-      );
+  if (t.isConditionalExpression(node)) {
+    return sameKind(classifyTextChild(scope, node.consequent, seen), classifyTextChild(scope, node.alternate, seen));
+  }
+
+  if (t.isIdentifier(node)) {
+    const binding = scope.getBinding(node.name);
+    if (!binding) return node.name === 'undefined' ? 'primitive' : 'unknown';
+    const declarator = binding.path;
+    if (
+      !binding.constant ||
+      !declarator.isVariableDeclarator() ||
+      !t.isIdentifier(declarator.node.id) ||
+      !declarator.node.init ||
+      seen.has(declarator.node)
+    ) {
+      return 'unknown';
     }
-    return false;
+    return classifyTextChild(declarator.scope, declarator.node.init, new Set(seen).add(declarator.node));
   }
 
-  return false;
-};
-
-/**
- * Checks whether a Text child node is statically provable to render as a string/number primitive.
- * Used to gate the Text optimizer: only such children are safe to keep when rewriting `<Text>` to
- * its native host. See {@link isPrimitiveExpression} for the underlying expression rules.
- */
-export const isPrimitiveChild = (path: NodePath<t.JSXOpeningElement>, child: t.Node): boolean => {
-  if (t.isJSXText(child)) return true; // raw text between tags
-  if (t.isStringLiteral(child)) return true; // explicit `children="..."` attribute value
-
-  if (t.isJSXExpressionContainer(child)) {
-    const { expression } = child;
-    if (t.isJSXEmptyExpression(expression)) return false; // `{/* comment */}` is not a primitive
-    return isPrimitiveExpression(path, expression);
+  if (t.isCallExpression(node) && t.isIdentifier(node.callee)) {
+    const binding = scope.getBinding(node.callee.name);
+    if (!binding) return PRIMITIVE_CONVERSIONS.has(node.callee.name) ? 'primitive' : 'unknown';
+    return binding.constant && returnsPrimitive(binding.path, seen) ? 'primitive' : 'unknown';
   }
-  return false;
-};
+
+  return 'unknown';
+}
+
+/** Whether every `return` of a same-file function gives a primitive. A missing `return` gives `undefined`. */
+function returnsPrimitive(path: NodePath, seen: Set<t.Node>): boolean {
+  let declaration: NodePath<t.Node | null | undefined> = path;
+  if (path.isVariableDeclarator()) {
+    if (!t.isIdentifier(path.node.id)) return false;
+    declaration = path.get('init');
+  }
+  if (!declaration.isFunction()) return false;
+  const { node } = declaration;
+  if (node.async || node.generator || seen.has(node)) return false;
+
+  const nested = new Set(seen).add(node);
+  const body = declaration.get('body') as NodePath<t.BlockStatement | t.Expression>;
+  if (!body.isBlockStatement()) return classifyTextChild(body.scope, body.node, nested) === 'primitive';
+
+  let primitive = true;
+  body.traverse({
+    Function: (inner) => inner.skip(),
+    ReturnStatement(statement) {
+      const { argument } = statement.node;
+      if (argument && classifyTextChild(statement.scope, argument, nested) !== 'primitive') {
+        primitive = false;
+        statement.stop();
+      }
+    },
+  });
+  return primitive;
+}

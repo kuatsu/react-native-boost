@@ -10,6 +10,7 @@ const animating = true;
 const label = 'Target';
 const source = { uri: pixel, width: 24, height: 24 };
 const margin = { margin: 8 };
+const children = { text: 'Hello', element: <Text>World</Text> };
 
 const styles = StyleSheet.create({
   box: { width: 48, height: 48, backgroundColor: 'steelblue' },
@@ -33,6 +34,23 @@ const cases: Record<string, Tree> = {
     <View>
       <Text testID="target" numberOfLines={lines} accessibilityLabel={label} style={[styles.text, { color }]}>
         Hello
+      </Text>
+    </View>
+  ),
+  'Text with a dynamic text child': (
+    <View>
+      <Text testID="target">{children.text}</Text>
+    </View>
+  ),
+  'Text with a dynamic element child': (
+    <View>
+      <Text testID="target">{children.element}</Text>
+    </View>
+  ),
+  'Text with a nested Text': (
+    <View>
+      <Text testID="target">
+        Hello <Text>World</Text>
       </Text>
     </View>
   ),
