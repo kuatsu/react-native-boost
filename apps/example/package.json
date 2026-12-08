@@ -39,7 +39,7 @@
     "uniwind": "1.14.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.13",
+    "@babel/core": "^7.29.17",
     "@types/react": "~19.2.18",
     "typescript": "~7.0.2"
   },

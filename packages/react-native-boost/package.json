@@ -84,10 +84,10 @@
     "registry": "https://registry.npmjs.org"
   },
   "dependencies": {
-    "@babel/core": "^7.29.13",
-    "@babel/helper-module-imports": "^7.29.7",
-    "@babel/helper-plugin-utils": "^7.29.7",
-    "minimatch": "^11.0.9"
+    "@babel/core": "^7.29.17",
+    "@babel/helper-module-imports": "^7.29.17",
+    "@babel/helper-plugin-utils": "^7.29.17",
+    "minimatch": "^11.0.10"
   },
   "devDependencies": {
     "@babel/plugin-syntax-jsx": "^7.29.7",
