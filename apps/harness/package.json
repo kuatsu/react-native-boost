@@ -22,7 +22,7 @@
     "uniwind": "1.14.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.13",
+    "@babel/core": "^7.29.17",
     "@react-native-harness/platform-android": "1.7.0",
     "@react-native-harness/platform-apple": "1.7.0",
     "@react-native-harness/ui": "1.7.0",
