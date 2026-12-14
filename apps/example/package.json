@@ -34,12 +34,12 @@
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "4.26.2",
     "react-native-time-to-render": "workspace:*",
-    "react-native-unistyles": "3.9.0",
+    "react-native-unistyles": "3.9.1",
     "react-native-web": "~0.21.0",
-    "uniwind": "1.14.0"
+    "uniwind": "1.14.1"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.13",
+    "@babel/core": "^7.29.17",
     "@types/react": "~19.2.18",
     "typescript": "~7.0.2"
   },
