@@ -30,6 +30,6 @@
     "jest": "^30.2.0",
     "react-native-harness": "1.7.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "~7.0.2"
+    "typescript": "~7.1.2"
   }
 }
