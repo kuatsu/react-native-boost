@@ -41,7 +41,7 @@
   "devDependencies": {
     "@babel/core": "^7.29.13",
     "@types/react": "~19.2.18",
-    "typescript": "~7.0.2"
+    "typescript": "~7.1.2"
   },
   "private": true
 }
