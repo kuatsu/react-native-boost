@@ -18,11 +18,11 @@
     "react-native": "0.88.1",
     "react-native-boost": "workspace:*",
     "react-native-nitro-modules": "0.37.2",
-    "react-native-unistyles": "3.9.0",
-    "uniwind": "1.14.0"
+    "react-native-unistyles": "3.9.1",
+    "uniwind": "1.14.1"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.13",
+    "@babel/core": "^7.29.20",
     "@react-native-harness/platform-android": "1.7.0",
     "@react-native-harness/platform-apple": "1.7.0",
     "@react-native-harness/ui": "1.7.0",
